@@ -99,6 +99,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case errMsg:
 		m.err = msg.err
 		m.loading = false
+	
+	default:
+		// Handle unknown message types gracefully without panicking
+		// This ensures the application remains stable even with unexpected messages
 	}
 	return m, nil
 }

@@ -104,7 +104,7 @@
   - **Property 17: HUD positioned before map content**
   - **Validates: Requirements 6.4**
 
-- [ ] 7. Enhance model state management
+- [x] 7. Enhance model state management
   - Ensure Update handles WindowSizeMsg correctly
   - Ensure Update handles errMsg correctly (sets loading=false, stores error)
   - Validate Init returns fetchRouteCmd
