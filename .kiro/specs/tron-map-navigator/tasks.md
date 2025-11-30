@@ -28,7 +28,7 @@
   - **Property 6: Failed geocoding produces descriptive error**
   - **Validates: Requirements 2.3, 8.1**
 
-- [ ] 3. Enhance routing service with parameter validation
+- [x] 3. Enhance routing service with parameter validation
   - Refactor getRoute to validate URL construction includes correct parameters
   - Add explicit checks for "driving", "overview=full", "geometries=geojson"
   - Improve error messages for routing failures

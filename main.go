@@ -266,24 +266,56 @@ func geocode(client *http.Client, address string) (Point, error) {
 }
 
 func getRoute(client *http.Client, start, end Point) ([]Point, error) {
-	// OSRM Public API
-	url := fmt.Sprintf("http://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=full&geometries=geojson",
+	// Construct OSRM API URL with required parameters
+	// Profile: driving, Overview: full geometry, Geometries: GeoJSON format
+	routeURL := fmt.Sprintf("http://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=full&geometries=geojson",
 		start.Lon, start.Lat, end.Lon, end.Lat)
 
-	req, _ := http.NewRequest("GET", url, nil)
+	// Validate that URL contains required parameters
+	if !strings.Contains(routeURL, "driving") {
+		return nil, fmt.Errorf("routing URL missing required 'driving' profile")
+	}
+	if !strings.Contains(routeURL, "overview=full") {
+		return nil, fmt.Errorf("routing URL missing required 'overview=full' parameter")
+	}
+	if !strings.Contains(routeURL, "geometries=geojson") {
+		return nil, fmt.Errorf("routing URL missing required 'geometries=geojson' parameter")
+	}
+
+	// Create HTTP request
+	req, err := http.NewRequest("GET", routeURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create routing request from (%f,%f) to (%f,%f): %w", 
+			start.Lat, start.Lon, end.Lat, end.Lon, err)
+	}
+
+	// Execute the request
 	resp, err := client.Do(req)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch route from (%f,%f) to (%f,%f): %w", 
+			start.Lat, start.Lon, end.Lat, end.Lon, err)
+	}
 	defer resp.Body.Close()
 
+	// Parse the JSON response
 	var result OSRMGeoJSON
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil { return nil, err }
-	if len(result.Routes) == 0 { return nil, fmt.Errorf("nenhuma rota encontrada") }
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to parse routing response from (%f,%f) to (%f,%f): %w", 
+			start.Lat, start.Lon, end.Lat, end.Lon, err)
+	}
 
-	// Converter GeoJSON coords ([lon, lat]) para struct Point
+	// Check if any routes were returned
+	if len(result.Routes) == 0 {
+		return nil, fmt.Errorf("no route found from (%f,%f) to (%f,%f)", 
+			start.Lat, start.Lon, end.Lat, end.Lon)
+	}
+
+	// Convert GeoJSON coordinates ([lon, lat]) to Point structs
 	var points []Point
 	for _, coord := range result.Routes[0].Geometry.Coordinates {
 		points = append(points, Point{Lon: coord[0], Lat: coord[1]})
 	}
+	
 	return points, nil
 }
 
