@@ -136,7 +136,7 @@
   - **Property 18: Quit keys trigger termination**
   - **Validates: Requirements 7.1, 7.2**
 
-- [ ] 9. Add loading state visualization
+- [x] 9. Add loading state visualization
   - Ensure View displays loading message when loading=true
   - Ensure loading message includes origin and destination addresses
   - _Requirements: 1.3_

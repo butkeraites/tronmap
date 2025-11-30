@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -611,5 +612,30 @@ func TestUpdatePreservesModelState(t *testing.T) {
 	}
 	if updated.err != m.err {
 		t.Error("Update(WindowSizeMsg) should preserve error state")
+	}
+}
+
+// TestViewLoadingState verifies that View displays loading message with addresses
+func TestViewLoadingState(t *testing.T) {
+	// Create model in loading state
+	m := initialModel("123 Main St", "456 Oak Ave")
+	m.loading = true
+	m.width = 80
+	m.height = 24
+
+	// Get the view output
+	output := m.View()
+
+	// Verify loading message is displayed
+	if !strings.Contains(output, "123 Main St") {
+		t.Errorf("Loading message should contain origin address '123 Main St', got: %s", output)
+	}
+	if !strings.Contains(output, "456 Oak Ave") {
+		t.Errorf("Loading message should contain destination address '456 Oak Ave', got: %s", output)
+	}
+	
+	// Verify it's actually showing a loading state (not error or map)
+	if strings.Contains(output, "Erro") || strings.Contains(output, "ORIGIN:") {
+		t.Errorf("Loading state should not show error or map content, got: %s", output)
 	}
 }
