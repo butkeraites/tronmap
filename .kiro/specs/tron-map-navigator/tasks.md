@@ -159,7 +159,7 @@
   - Test that zero arguments uses default addresses
   - _Requirements: 1.2_
 
-- [ ] 11. Final checkpoint - Ensure all tests pass
+- [x] 11. Final checkpoint - Ensure all tests pass
   - Run all unit tests and property testsNo routes matched location "/md/appointment/cmil5nj6u00045j4y5llica1b" <anonymous code>:1:147461
 Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/auth/me me
 Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/patients patients
