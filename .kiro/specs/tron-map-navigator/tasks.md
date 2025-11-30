@@ -90,7 +90,7 @@
   - **Property 10: Background grid pattern consistency**
   - **Validates: Requirements 4.5**
 
-- [ ] 6. Improve HUD rendering and positioning
+- [x] 6. Improve HUD rendering and positioning
   - Ensure HUD displays origin and destination in cyan
   - Ensure quit instructions display in gray
   - Validate HUD appears before map content in output
