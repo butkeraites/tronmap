@@ -220,22 +220,48 @@ func fetchRouteCmd(startStr, endStr string) tea.Cmd {
 }
 
 func geocode(client *http.Client, address string) (Point, error) {
-	// Nominatim requer User-Agent
-	req, _ := http.NewRequest("GET", "https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+url.QueryEscape(address), nil)
+	// Construct the Nominatim API URL with proper query parameters
+	apiURL := "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + url.QueryEscape(address)
+	
+	// Create HTTP request
+	req, err := http.NewRequest("GET", apiURL, nil)
+	if err != nil {
+		return Point{}, fmt.Errorf("failed to create geocoding request for address '%s': %w", address, err)
+	}
+	
+	// Add required User-Agent header (Nominatim requirement)
 	req.Header.Set("User-Agent", "TronTUI_Demo/1.0")
 
+	// Execute the request
 	resp, err := client.Do(req)
-	if err != nil { return Point{}, err }
+	if err != nil {
+		return Point{}, fmt.Errorf("failed to geocode address '%s': %w", address, err)
+	}
 	defer resp.Body.Close()
 
+	// Parse the JSON response
 	var results []NominatimResult
-	if err := json.NewDecoder(resp.Body).Decode(&results); err != nil { return Point{}, err }
-	if len(results) == 0 { return Point{}, fmt.Errorf("endereço não encontrado: %s", address) }
+	if err := json.NewDecoder(resp.Body).Decode(&results); err != nil {
+		return Point{}, fmt.Errorf("failed to parse geocoding response for address '%s': %w", address, err)
+	}
+	
+	// Check if any results were returned
+	if len(results) == 0 {
+		return Point{}, fmt.Errorf("address not found: '%s'", address)
+	}
 
-	// Parse manual simples de float
+	// Explicitly select the first result from Nominatim
+	firstResult := results[0]
+	
+	// Parse latitude and longitude from string to float64
 	var p Point
-	fmt.Sscanf(results[0].Lat, "%f", &p.Lat)
-	fmt.Sscanf(results[0].Lon, "%f", &p.Lon)
+	if _, err := fmt.Sscanf(firstResult.Lat, "%f", &p.Lat); err != nil {
+		return Point{}, fmt.Errorf("failed to parse latitude for address '%s': %w", address, err)
+	}
+	if _, err := fmt.Sscanf(firstResult.Lon, "%f", &p.Lon); err != nil {
+		return Point{}, fmt.Errorf("failed to parse longitude for address '%s': %w", address, err)
+	}
+	
 	return p, nil
 }
 
