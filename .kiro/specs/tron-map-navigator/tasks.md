@@ -42,7 +42,7 @@
   - **Property 8: GeoJSON coordinate parsing round-trip**
   - **Validates: Requirements 3.3**
 
-- [ ] 4. Improve coordinate projection with bounds checking
+- [x] 4. Improve coordinate projection with bounds checking
   - Extract projection logic into separate testable functions
   - Add explicit bounds validation before grid writes
   - Implement padding enforcement in projection

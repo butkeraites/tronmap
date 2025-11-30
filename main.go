@@ -103,6 +103,74 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// --- COORDINATE PROJECTION FUNCTIONS ---
+
+// ProjectionParams holds the parameters needed for coordinate projection
+type ProjectionParams struct {
+	MinLat, MaxLat float64
+	MinLon, MaxLon float64
+	Width, Height  int
+	Padding        int
+}
+
+// normalizeCoordinate converts a geographic coordinate to normalized [0.0, 1.0] range
+// Returns -1 if the bounding box has zero dimension (division by zero case)
+func normalizeCoordinate(value, min, max float64) float64 {
+	// Handle division by zero - if min == max, the bounding box has zero dimension
+	if max-min == 0 {
+		return -1
+	}
+	return (value - min) / (max - min)
+}
+
+// projectToScreen converts a geographic point to screen coordinates with padding
+// Returns screen coordinates and a boolean indicating if the point is valid (within bounds)
+func projectToScreen(p Point, params ProjectionParams) (x, y int, valid bool) {
+	// Handle edge case: zero-dimension viewport
+	if params.Width == 0 || params.Height == 0 {
+		return 0, 0, false
+	}
+
+	// Handle edge case: empty bounding box (division by zero)
+	if params.MaxLat-params.MinLat == 0 || params.MaxLon-params.MinLon == 0 {
+		return 0, 0, false
+	}
+
+	// Calculate drawable area after padding
+	drawW := params.Width - (params.Padding * 2)
+	drawH := params.Height - (params.Padding * 2)
+
+	// Handle edge case: padding larger than viewport
+	if drawW <= 0 || drawH <= 0 {
+		return 0, 0, false
+	}
+
+	// Normalize coordinates to [0.0, 1.0] range
+	normX := normalizeCoordinate(p.Lon, params.MinLon, params.MaxLon)
+	normY := normalizeCoordinate(p.Lat, params.MinLat, params.MaxLat)
+
+	// Check if normalization failed (division by zero)
+	if normX < 0 || normY < 0 {
+		return 0, 0, false
+	}
+
+	// Scale to screen space with padding
+	x = int(normX*float64(drawW)) + params.Padding
+	// Invert Y-axis (latitude increases upward, terminal coordinates increase downward)
+	y = int((1.0-normY)*float64(drawH)) + params.Padding
+
+	// Validate bounds - ensure coordinates are within viewport
+	// Points at the padding boundary are valid
+	valid = x >= 0 && x < params.Width && y >= 0 && y < params.Height
+
+	return x, y, valid
+}
+
+// isInBounds checks if screen coordinates are within the grid bounds
+func isInBounds(x, y, width, height int) bool {
+	return x >= 0 && x < width && y >= 0 && y < height
+}
+
 // --- LÓGICA DE RENDERIZAÇÃO (A "Engine" Gráfica) ---
 
 func (m model) View() string {
@@ -114,6 +182,11 @@ func (m model) View() string {
 	}
 	if m.width == 0 || m.height == 0 {
 		return "Inicializando viewport..."
+	}
+
+	// Handle edge case: empty route
+	if len(m.routePoints) == 0 {
+		return "Nenhuma rota disponível"
 	}
 
 	// Criar um buffer de tela (grid de caracteres)
@@ -134,26 +207,28 @@ func (m model) View() string {
 	}
 
 	// 2. Projetar e Desenhar a Rota
-	// Precisamos mapear Lat/Lon para X/Y da tela
-	// Adicionamos padding para a rota não encostar na borda
+	// Set up projection parameters
 	padding := 4
-	drawW := m.width - (padding * 2)
-	drawH := m.height - (padding * 2)
+	params := ProjectionParams{
+		MinLat:  m.minLat,
+		MaxLat:  m.maxLat,
+		MinLon:  m.minLon,
+		MaxLon:  m.maxLon,
+		Width:   m.width,
+		Height:  m.height,
+		Padding: padding,
+	}
 
+	// Project and draw route points
 	for _, p := range m.routePoints {
-		// Normalização (0.0 a 1.0)
-		normX := (p.Lon - m.minLon) / (m.maxLon - m.minLon)
-		normY := (p.Lat - m.minLat) / (m.maxLat - m.minLat)
-
-		// Escalar para tela
-		screenX := int(normX * float64(drawW)) + padding
-		// Inverter Y (Lat cresce pra cima, Terminal cresce pra baixo)
-		screenY := int((1.0 - normY) * float64(drawH)) + padding
-
-		// Proteção de limites
-		if screenX >= 0 && screenX < m.width && screenY >= 0 && screenY < m.height {
-			grid[screenY][screenX] = lipgloss.NewStyle().Foreground(colorRoute).Render("█")
+		screenX, screenY, valid := projectToScreen(p, params)
+		
+		// Skip points that are invalid or out of bounds
+		if !valid || !isInBounds(screenX, screenY, m.width, m.height) {
+			continue
 		}
+
+		grid[screenY][screenX] = lipgloss.NewStyle().Foreground(colorRoute).Render("█")
 	}
 
 	// Marcar Início e Fim
@@ -161,17 +236,13 @@ func (m model) View() string {
 		start := m.routePoints[0]
 		end := m.routePoints[len(m.routePoints)-1]
 
-		// Helper simples para projetar um ponto (duplicação de lógica para brevidade)
-		pX := func(lon float64) int { return int(((lon - m.minLon) / (m.maxLon - m.minLon) * float64(drawW))) + padding }
-		pY := func(lat float64) int { return int(((1.0 - (lat - m.minLat) / (m.maxLat - m.minLat)) * float64(drawH))) + padding }
+		sx, sy, validStart := projectToScreen(start, params)
+		ex, ey, validEnd := projectToScreen(end, params)
 
-		sx, sy := pX(start.Lon), pY(start.Lat)
-		ex, ey := pX(end.Lon), pY(end.Lat)
-
-		if sx >= 0 && sx < m.width && sy >= 0 && sy < m.height {
+		if validStart && isInBounds(sx, sy, m.width, m.height) {
 			grid[sy][sx] = lipgloss.NewStyle().Foreground(colorStart).Bold(true).Render("◉")
 		}
-		if ex >= 0 && ex < m.width && ey >= 0 && ey < m.height {
+		if validEnd && isInBounds(ex, ey, m.width, m.height) {
 			grid[ey][ex] = lipgloss.NewStyle().Foreground(colorEnd).Bold(true).Render("X")
 		}
 	}
