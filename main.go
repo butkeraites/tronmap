@@ -1,0 +1,299 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// --- CONFIGURAÇÃO VISUAL TRON ---
+var (
+	colorBg      = lipgloss.Color("#000000")
+	colorRoute   = lipgloss.Color("#00F0FF") // A "Light Ribbon" (Ciano)
+	colorStart   = lipgloss.Color("#00FF00") // Verde
+	colorEnd     = lipgloss.Color("#FF0055") // Vermelho Neon
+	colorText    = lipgloss.Color("#555555") // Texto escuro
+
+	styleScreen = lipgloss.NewStyle().Background(colorBg)
+)
+
+// --- ESTRUTURAS DE DADOS OSM ---
+
+type Point struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+type NominatimResult struct {
+	Lat string `json:"lat"`
+	Lon string `json:"lon"`
+	Name string `json:"display_name"`
+}
+
+type OSRMResponse struct {
+	Routes []struct {
+		Geometry string `json:"geometry"` // Polilinha codificada ou GeoJSON
+	} `json:"routes"`
+}
+
+// Resposta simplificada do OSRM com geometria GeoJSON
+type OSRMGeoJSON struct {
+	Routes []struct {
+		Geometry struct {
+			Coordinates [][]float64 `json:"coordinates"` // [lon, lat]
+		} `json:"geometry"`
+	} `json:"routes"`
+}
+
+// --- MODELO DO APP ---
+
+type model struct {
+	width, height int
+	origin        string
+	destination   string
+
+	routePoints   []Point
+	minLat, maxLat float64
+	minLon, maxLon float64
+
+	loading       bool
+	err           error
+}
+
+func initialModel(start, end string) model {
+	return model{
+		origin:      start,
+		destination: end,
+		loading:     true,
+	}
+}
+
+func (m model) Init() tea.Cmd {
+	// Dispara o carregamento dos dados ao iniciar
+	return fetchRouteCmd(m.origin, m.destination)
+}
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		if msg.String() == "q" || msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+
+	case routeMsg: // Dados chegaram
+		m.routePoints = msg.points
+		// Calcular Bounding Box para centralizar o mapa
+		m.minLat, m.maxLat, m.minLon, m.maxLon = calculateBounds(msg.points)
+		m.loading = false
+
+	case errMsg:
+		m.err = msg.err
+		m.loading = false
+	}
+	return m, nil
+}
+
+// --- LÓGICA DE RENDERIZAÇÃO (A "Engine" Gráfica) ---
+
+func (m model) View() string {
+	if m.loading {
+		return fmt.Sprintf("\n  Conectando ao Satélite OSM...\n  Buscando rota de '%s' para '%s'...", m.origin, m.destination)
+	}
+	if m.err != nil {
+		return fmt.Sprintf("Erro no Sistema: %v", m.err)
+	}
+	if m.width == 0 || m.height == 0 {
+		return "Inicializando viewport..."
+	}
+
+	// Criar um buffer de tela (grid de caracteres)
+	// Usamos arrays de strings para representar a tela
+	grid := make([][]string, m.height)
+	for y := 0; y < m.height; y++ {
+		grid[y] = make([]string, m.width)
+		for x := 0; x < m.width; x++ {
+			grid[y][x] = " " // Espaço vazio (preto)
+		}
+	}
+
+	// 1. Desenhar a Grade de Fundo (Efeito Tron)
+	for y := 0; y < m.height; y += 2 {
+		for x := 0; x < m.width; x += 4 {
+			grid[y][x] = lipgloss.NewStyle().Foreground(lipgloss.Color("#111")).Render("·")
+		}
+	}
+
+	// 2. Projetar e Desenhar a Rota
+	// Precisamos mapear Lat/Lon para X/Y da tela
+	// Adicionamos padding para a rota não encostar na borda
+	padding := 4
+	drawW := m.width - (padding * 2)
+	drawH := m.height - (padding * 2)
+
+	for _, p := range m.routePoints {
+		// Normalização (0.0 a 1.0)
+		normX := (p.Lon - m.minLon) / (m.maxLon - m.minLon)
+		normY := (p.Lat - m.minLat) / (m.maxLat - m.minLat)
+
+		// Escalar para tela
+		screenX := int(normX * float64(drawW)) + padding
+		// Inverter Y (Lat cresce pra cima, Terminal cresce pra baixo)
+		screenY := int((1.0 - normY) * float64(drawH)) + padding
+
+		// Proteção de limites
+		if screenX >= 0 && screenX < m.width && screenY >= 0 && screenY < m.height {
+			grid[screenY][screenX] = lipgloss.NewStyle().Foreground(colorRoute).Render("█")
+		}
+	}
+
+	// Marcar Início e Fim
+	if len(m.routePoints) > 0 {
+		start := m.routePoints[0]
+		end := m.routePoints[len(m.routePoints)-1]
+
+		// Helper simples para projetar um ponto (duplicação de lógica para brevidade)
+		pX := func(lon float64) int { return int(((lon - m.minLon) / (m.maxLon - m.minLon) * float64(drawW))) + padding }
+		pY := func(lat float64) int { return int(((1.0 - (lat - m.minLat) / (m.maxLat - m.minLat)) * float64(drawH))) + padding }
+
+		sx, sy := pX(start.Lon), pY(start.Lat)
+		ex, ey := pX(end.Lon), pY(end.Lat)
+
+		if sx >= 0 && sx < m.width && sy >= 0 && sy < m.height {
+			grid[sy][sx] = lipgloss.NewStyle().Foreground(colorStart).Bold(true).Render("◉")
+		}
+		if ex >= 0 && ex < m.width && ey >= 0 && ey < m.height {
+			grid[ey][ex] = lipgloss.NewStyle().Foreground(colorEnd).Bold(true).Render("X")
+		}
+	}
+
+	// Renderizar o grid final para string
+	var s strings.Builder
+	for _, row := range grid {
+		s.WriteString(strings.Join(row, ""))
+		s.WriteString("\n")
+	}
+
+	// HUD (Interface flutuante)
+	hud := lipgloss.JoinVertical(lipgloss.Left,
+		lipgloss.NewStyle().Foreground(colorRoute).Render(fmt.Sprintf(" ORIGIN: %s", m.origin)),
+		lipgloss.NewStyle().Foreground(colorRoute).Render(fmt.Sprintf(" TARGET: %s", m.destination)),
+		lipgloss.NewStyle().Foreground(colorText).Render(" [Q] QUIT"),
+	)
+
+	// Sobrepor HUD no topo (simples concatenação aqui, mas idealmente seria overlay)
+	return styleScreen.Render(hud + "\n" + s.String())
+}
+
+// --- COMANDOS E FUNÇÕES DE API ---
+
+type routeMsg struct { points []Point }
+type errMsg struct { err error }
+
+func fetchRouteCmd(startStr, endStr string) tea.Cmd {
+	return func() tea.Msg {
+		client := &http.Client{Timeout: 10 * time.Second}
+
+		// 1. Geocode Start
+		startP, err := geocode(client, startStr)
+		if err != nil { return errMsg{err} }
+
+		// 2. Geocode End
+		endP, err := geocode(client, endStr)
+		if err != nil { return errMsg{err} }
+
+		// 3. Get Route from OSRM
+		points, err := getRoute(client, startP, endP)
+		if err != nil { return errMsg{err} }
+
+		return routeMsg{points}
+	}
+}
+
+func geocode(client *http.Client, address string) (Point, error) {
+	// Nominatim requer User-Agent
+	req, _ := http.NewRequest("GET", "https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+url.QueryEscape(address), nil)
+	req.Header.Set("User-Agent", "TronTUI_Demo/1.0")
+
+	resp, err := client.Do(req)
+	if err != nil { return Point{}, err }
+	defer resp.Body.Close()
+
+	var results []NominatimResult
+	if err := json.NewDecoder(resp.Body).Decode(&results); err != nil { return Point{}, err }
+	if len(results) == 0 { return Point{}, fmt.Errorf("endereço não encontrado: %s", address) }
+
+	// Parse manual simples de float
+	var p Point
+	fmt.Sscanf(results[0].Lat, "%f", &p.Lat)
+	fmt.Sscanf(results[0].Lon, "%f", &p.Lon)
+	return p, nil
+}
+
+func getRoute(client *http.Client, start, end Point) ([]Point, error) {
+	// OSRM Public API
+	url := fmt.Sprintf("http://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=full&geometries=geojson",
+		start.Lon, start.Lat, end.Lon, end.Lat)
+
+	req, _ := http.NewRequest("GET", url, nil)
+	resp, err := client.Do(req)
+	if err != nil { return nil, err }
+	defer resp.Body.Close()
+
+	var result OSRMGeoJSON
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil { return nil, err }
+	if len(result.Routes) == 0 { return nil, fmt.Errorf("nenhuma rota encontrada") }
+
+	// Converter GeoJSON coords ([lon, lat]) para struct Point
+	var points []Point
+	for _, coord := range result.Routes[0].Geometry.Coordinates {
+		points = append(points, Point{Lon: coord[0], Lat: coord[1]})
+	}
+	return points, nil
+}
+
+func calculateBounds(points []Point) (minLat, maxLat, minLon, maxLon float64) {
+	if len(points) == 0 { return 0,0,0,0 }
+	minLat, maxLat = points[0].Lat, points[0].Lat
+	minLon, maxLon = points[0].Lon, points[0].Lon
+
+	for _, p := range points {
+		if p.Lat < minLat { minLat = p.Lat }
+		if p.Lat > maxLat { maxLat = p.Lat }
+		if p.Lon < minLon { minLon = p.Lon }
+		if p.Lon > maxLon { maxLon = p.Lon }
+	}
+	return
+}
+
+// validateAddress checks if an address is non-empty and not just whitespace
+func validateAddress(address string) bool {
+	return strings.TrimSpace(address) != ""
+}
+
+func main() {
+	// Exemplo de uso: Endereços reais
+	origin := "Av. Paulista, Sao Paulo"
+	dest := "Parque Ibirapuera, Sao Paulo"
+
+	// Se o usuário passar argumentos na linha de comando
+	if len(os.Args) > 2 {
+		origin = os.Args[1]
+		dest = os.Args[2]
+	}
+
+	p := tea.NewProgram(initialModel(origin, dest), tea.WithAltScreen())
+	if _, err := p.Run(); err != nil {
+		fmt.Printf("Erro: %v\n", err)
+		os.Exit(1)
+	}
+}
