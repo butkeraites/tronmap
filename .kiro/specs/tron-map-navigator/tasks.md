@@ -145,7 +145,7 @@
   - **Property 2: Loading state displays appropriate message**
   - **Validates: Requirements 1.3**
 
-- [ ] 10. Improve command-line argument handling
+- [x] 10. Improve command-line argument handling
   - Ensure arguments are correctly parsed and stored in model
   - Add validation for argument count
   - Maintain default address fallback behavior
@@ -160,6 +160,42 @@
   - _Requirements: 1.2_
 
 - [ ] 11. Final checkpoint - Ensure all tests pass
-  - Run all unit tests and property tests
+  - Run all unit tests and property testsNo routes matched location "/md/appointment/cmil5nj6u00045j4y5llica1b" <anonymous code>:1:147461
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/auth/me me
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/patients patients
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/appointments appointments
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/appointments/cmil5nj6u00045j4y5llica1b/chat chat
+Chat carregado do backend: 1 mensagens index-D0PwYpr5.js:87:22550
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/chat/symptom-questions symptom-questions
+Error getting symptom questions: 
+Object { message: "Request failed with status code 500", name: "AxiosError", code: "ERR_BAD_RESPONSE", config: {…}, request: XMLHttpRequest, response: {…}, status: 500, stack: "", … }
+<anonymous code>:1:147461
+Source map error: Error: JSON.parse: unexpected character at line 1 column 1 of the JSON data
+Stack in the worker:parseSourceMapInput@resource://devtools/client/shared/vendor/source-map/lib/util.js:163:15
+_factory@resource://devtools/client/shared/vendor/source-map/lib/source-map-consumer.js:1069:22
+SourceMapConsumer@resource://devtools/client/shared/vendor/source-map/lib/source-map-consumer.js:26:12No routes matched location "/md/appointment/cmil5nj6u00045j4y5llica1b" <anonymous code>:1:147461
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/auth/me me
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/patients patients
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/appointments appointments
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/appointments/cmil5nj6u00045j4y5llica1b/chat chat
+Chat carregado do backend: 1 mensagens index-D0PwYpr5.js:87:22550
+Referrer Policy: Ignoring the less restricted referrer policy “no-referrer-when-downgrade” for the cross-site request: https://pazinti-backend-cmocan62pq-uc.a.run.app/api/chat/symptom-questions symptom-questions
+Error getting symptom questions: 
+Object { message: "Request failed with status code 500", name: "AxiosError", code: "ERR_BAD_RESPONSE", config: {…}, request: XMLHttpRequest, response: {…}, status: 500, stack: "", … }
+<anonymous code>:1:147461
+Source map error: Error: JSON.parse: unexpected character at line 1 column 1 of the JSON data
+Stack in the worker:parseSourceMapInput@resource://devtools/client/shared/vendor/source-map/lib/util.js:163:15
+_factory@resource://devtools/client/shared/vendor/source-map/lib/source-map-consumer.js:1069:22
+SourceMapConsumer@resource://devtools/client/shared/vendor/source-map/lib/source-map-consumer.js:26:12
+_fetch@resource://devtools/client/shared/source-map-loader/utils/fetchSourceMap.js:83:19
+
+Resource URL: https://pazinti-frontend-cmocan62pq-uc.a.run.app/md/appointment/%3Canonymous%20code%3E
+Source Map URL: installHook.js.map
+
+_fetch@resource://devtools/client/shared/source-map-loader/utils/fetchSourceMap.js:83:19
+
+Resource URL: https://pazinti-frontend-cmocan62pq-uc.a.run.app/md/appointment/%3Canonymous%20code%3E
+Source Map URL: installHook.js.map
+
   - Verify test coverage meets requirements
   - Ensure all tests pass, ask the user if questions arise

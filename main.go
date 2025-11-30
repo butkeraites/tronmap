@@ -414,16 +414,37 @@ func validateAddress(address string) bool {
 }
 
 func main() {
-	// Exemplo de uso: Endereços reais
+	// Default addresses for demonstration purposes (Requirement 1.2)
 	origin := "Av. Paulista, Sao Paulo"
 	dest := "Parque Ibirapuera, Sao Paulo"
 
-	// Se o usuário passar argumentos na linha de comando
-	if len(os.Args) > 2 {
+	// Parse command-line arguments (Requirement 1.1)
+	// Expected format: program <origin> <destination>
+	if len(os.Args) > 1 {
+		// Validate argument count
+		if len(os.Args) < 3 {
+			fmt.Fprintf(os.Stderr, "Error: Both origin and destination addresses are required\n")
+			fmt.Fprintf(os.Stderr, "Usage: %s <origin> <destination>\n", os.Args[0])
+			fmt.Fprintf(os.Stderr, "Example: %s \"123 Main St\" \"456 Oak Ave\"\n", os.Args[0])
+			os.Exit(1)
+		}
+
+		// Extract addresses from arguments
 		origin = os.Args[1]
 		dest = os.Args[2]
+
+		// Validate that addresses are non-empty (Requirement 1.4)
+		if !validateAddress(origin) {
+			fmt.Fprintf(os.Stderr, "Error: Origin address cannot be empty or whitespace only\n")
+			os.Exit(1)
+		}
+		if !validateAddress(dest) {
+			fmt.Fprintf(os.Stderr, "Error: Destination address cannot be empty or whitespace only\n")
+			os.Exit(1)
+		}
 	}
 
+	// Initialize and run the Bubble Tea program
 	p := tea.NewProgram(initialModel(origin, dest), tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		fmt.Printf("Erro: %v\n", err)
