@@ -127,7 +127,7 @@
   - **Property 22: Update processes all message types**
   - **Validates: Requirements 10.3**
 
-- [ ] 8. Implement keyboard input handling
+- [x] 8. Implement keyboard input handling
   - Ensure 'q' key triggers tea.Quit
   - Ensure 'ctrl+c' triggers tea.Quit
   - _Requirements: 7.1, 7.2_
