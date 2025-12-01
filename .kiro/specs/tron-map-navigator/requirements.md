@@ -15,6 +15,10 @@ The TRON Map Navigator is a terminal-based user interface (TUI) application that
 - **HUD**: Heads-Up Display - the overlay showing origin, destination, and controls
 - **Grid Buffer**: The internal 2D character array used for rendering the map
 - **Bounding Box**: The minimum and maximum latitude/longitude values that contain the route
+- **First-Person View**: A 3D perspective rendering mode where the user views the route from a driver's perspective
+- **Perspective Projection**: Mathematical transformation that renders 3D coordinates with depth perception on a 2D screen
+- **Horizon Line**: The horizontal line in perspective view where the ground plane meets the sky
+- **Vanishing Point**: The point in perspective view where parallel lines appear to converge
 
 ## Requirements
 
@@ -137,3 +141,51 @@ The TRON Map Navigator is a terminal-based user interface (TUI) application that
 3. WHEN messages are received THEN the Navigator SHALL update the model state through the Update function
 4. WHEN the model state changes THEN the Navigator SHALL re-render the view through the View function
 5. WHEN the Navigator runs THEN the system SHALL handle all Bubble Tea lifecycle events properly
+
+### Requirement 11
+
+**User Story:** As a user, I want to switch to a first-person perspective view of the route, so that I can experience navigation as if I were driving through the map.
+
+#### Acceptance Criteria
+
+1. WHEN the user presses the 'v' key THEN the Navigator SHALL toggle between top-down view and first-person perspective view
+2. WHEN in first-person view THEN the Navigator SHALL render the route using perspective projection with a vanishing point
+3. WHEN in first-person view THEN the Navigator SHALL display a horizon line dividing the viewport into ground and sky sections
+4. WHEN rendering the ground plane in first-person view THEN the Navigator SHALL draw a 3D grid that recedes toward the horizon
+5. WHEN displaying the route in first-person view THEN the Navigator SHALL render the path as a corridor extending forward from the viewer's position
+
+### Requirement 12
+
+**User Story:** As a user in first-person view, I want to see the route path rendered with depth perception, so that I can understand the direction and distance of the navigation path.
+
+#### Acceptance Criteria
+
+1. WHEN rendering route points in first-person view THEN the Navigator SHALL apply perspective transformation to create depth illusion
+2. WHEN route points are closer to the viewer THEN the system SHALL render them larger and lower in the viewport
+3. WHEN route points are farther from the viewer THEN the system SHALL render them smaller and higher toward the horizon
+4. WHEN the route curves THEN the Navigator SHALL show the path bending in 3D space toward the vanishing point
+5. WHEN rendering the route corridor THEN the Navigator SHALL draw grid lines that converge toward the horizon following the path
+
+### Requirement 13
+
+**User Story:** As a user in first-person view, I want the visualization to maintain the TRON aesthetic, so that the immersive experience matches the application's visual theme.
+
+#### Acceptance Criteria
+
+1. WHEN rendering first-person view THEN the Navigator SHALL use black background for the sky section above the horizon
+2. WHEN rendering the ground grid THEN the Navigator SHALL use cyan lines (#00F0FF) that fade with distance
+3. WHEN rendering the route corridor THEN the Navigator SHALL use brighter cyan for nearby sections and dimmer cyan for distant sections
+4. WHEN displaying the horizon line THEN the Navigator SHALL render it as a subtle cyan line across the viewport
+5. WHEN in first-person view THEN the Navigator SHALL maintain the HUD overlay with current view mode indicator
+
+### Requirement 14
+
+**User Story:** As a user in first-person view, I want to navigate along the route, so that I can explore the path from different positions.
+
+#### Acceptance Criteria
+
+1. WHEN the user presses the up arrow key in first-person view THEN the Navigator SHALL advance the viewer position forward along the route
+2. WHEN the user presses the down arrow key in first-person view THEN the Navigator SHALL move the viewer position backward along the route
+3. WHEN the viewer reaches the end of the route THEN the Navigator SHALL prevent further forward movement
+4. WHEN the viewer reaches the start of the route THEN the Navigator SHALL prevent further backward movement
+5. WHEN the viewer position changes THEN the Navigator SHALL update the perspective rendering to show the route from the new position

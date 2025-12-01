@@ -72,17 +72,30 @@ Represents a geographic coordinate. Used for both geocoded locations and route w
 #### Model
 ```go
 type model struct {
-    width, height int           // Terminal viewport dimensions
-    origin        string         // Origin address string
-    destination   string         // Destination address string
-    routePoints   []Point        // Calculated route coordinates
-    minLat, maxLat float64       // Bounding box for normalization
-    minLon, maxLon float64
-    loading       bool           // Loading state flag
-    err           error          // Error state
+    width, height   int           // Terminal viewport dimensions
+    origin          string         // Origin address string
+    destination     string         // Destination address string
+    routePoints     []Point        // Calculated route coordinates
+    minLat, maxLat  float64       // Bounding box for normalization
+    minLon, maxLon  float64
+    loading         bool           // Loading state flag
+    err             error          // Error state
+    viewMode        ViewMode       // Current view mode (TopDown or FirstPerson)
+    viewerPosition  int            // Current position along route (index into routePoints)
 }
 ```
 Central state container following Bubble Tea's Model interface.
+
+#### ViewMode
+```go
+type ViewMode int
+
+const (
+    TopDown ViewMode = iota
+    FirstPerson
+)
+```
+Enumeration for view modes. TopDown provides overhead map view, FirstPerson provides driver perspective.
 
 ### 2. External API Interfaces
 
@@ -129,7 +142,7 @@ func getRoute(client *http.Client, start, end Point) ([]Point, error)
 
 ### 4. Rendering Engine
 
-#### Coordinate Projection
+#### Top-Down Coordinate Projection
 The system uses a simple linear projection to map geographic coordinates to screen space:
 
 ```
@@ -140,10 +153,50 @@ screenX = normX * drawWidth + padding
 screenY = (1.0 - normY) * drawHeight + padding  // Y-axis inversion
 ```
 
+#### First-Person Perspective Projection
+The first-person view uses a 3D perspective transformation to create depth illusion:
+
+**Coordinate System**:
+- Viewer is positioned at routePoints[viewerPosition]
+- Viewer looks forward along the route direction
+- X-axis: perpendicular to route (left/right)
+- Y-axis: vertical (up/down)
+- Z-axis: along route direction (forward/backward)
+
+**Perspective Transformation**:
+```
+// Convert route point to viewer-relative coordinates
+relativePoint = routePoints[i] - routePoints[viewerPosition]
+
+// Calculate distance along route (Z-depth)
+zDepth = distance(viewerPosition, i)
+
+// Apply perspective division
+perspectiveFactor = 1.0 / (1.0 + zDepth * depthScale)
+
+// Project to screen space
+screenX = centerX + (relativeX * perspectiveFactor * fov)
+screenY = horizonY - (relativeY * perspectiveFactor * fov)
+```
+
+**Horizon Line**:
+- Positioned at 40% from top of viewport
+- Divides screen into sky (upper 40%) and ground (lower 60%)
+- Acts as vanishing point for parallel lines
+
+**Depth Fading**:
+```
+// Calculate brightness based on distance
+brightness = max(0.3, 1.0 - (zDepth / maxVisibleDistance))
+
+// Apply to cyan color
+fadedCyan = interpolate("#00F0FF", "#003344", brightness)
+```
+
 #### Grid Buffer System
 - 2D array of strings: `grid[height][width]`
 - Each cell represents one character position
-- Rendering pipeline:
+- **Top-Down Rendering Pipeline**:
   1. Initialize all cells to space character
   2. Draw background grid pattern (dots every 2 rows, 4 columns)
   3. Plot route points as cyan blocks
@@ -151,13 +204,26 @@ screenY = (1.0 - normY) * drawHeight + padding  // Y-axis inversion
   5. Mark destination with red X symbol
   6. Convert grid to string output
 
+- **First-Person Rendering Pipeline**:
+  1. Initialize all cells to space character
+  2. Fill upper 40% with black (sky)
+  3. Draw horizon line at 40% height
+  4. Draw 3D ground grid with perspective (receding toward horizon)
+  5. Render route corridor with depth fading
+  6. Draw route path lines converging to vanishing point
+  7. Convert grid to string output
+
 #### Style System (Lipgloss)
 ```go
-colorBg      = "#000000"  // Black background
-colorRoute   = "#00F0FF"  // Cyan route line
-colorStart   = "#00FF00"  // Green origin marker
-colorEnd     = "#FF0055"  // Red-pink destination marker
-colorText    = "#555555"  // Gray UI text
+colorBg         = "#000000"  // Black background
+colorRoute      = "#00F0FF"  // Cyan route line
+colorRouteFar   = "#003344"  // Dimmed cyan for distant route
+colorStart      = "#00FF00"  // Green origin marker
+colorEnd        = "#FF0055"  // Red-pink destination marker
+colorText       = "#555555"  // Gray UI text
+colorHorizon    = "#00F0FF"  // Cyan horizon line
+colorGridNear   = "#00F0FF"  // Bright cyan for near grid
+colorGridFar    = "#002233"  // Dim cyan for far grid
 ```
 
 ### 5. Message Types
@@ -179,6 +245,55 @@ Built-in Bubble Tea message for terminal resize events.
 
 #### tea.KeyMsg
 Built-in Bubble Tea message for keyboard input.
+
+### 6. First-Person View Components
+
+#### Perspective Calculator
+```go
+type PerspectiveCalculator struct {
+    fov              float64  // Field of view angle
+    horizonRatio     float64  // Horizon position (0.0-1.0 from top)
+    maxVisibleDist   float64  // Maximum visible distance along route
+    depthScale       float64  // Scaling factor for depth perception
+}
+
+func (pc *PerspectiveCalculator) ProjectPoint(
+    viewerPos Point, 
+    viewerDir Vector, 
+    worldPoint Point,
+    viewportWidth, viewportHeight int,
+) (screenX, screenY int, visible bool)
+```
+Transforms 3D world coordinates to 2D screen coordinates with perspective.
+
+#### Route Direction Calculator
+```go
+func calculateRouteDirection(routePoints []Point, index int) Vector
+```
+Computes the forward direction vector at a given position along the route by averaging tangent vectors.
+
+#### Grid Renderer
+```go
+func renderPerspectiveGrid(
+    grid [][]string,
+    horizonY int,
+    viewerPos Point,
+    viewerDir Vector,
+    pc *PerspectiveCalculator,
+)
+```
+Draws a 3D grid on the ground plane that recedes toward the horizon with proper perspective.
+
+#### Route Corridor Renderer
+```go
+func renderRouteCorridor(
+    grid [][]string,
+    routePoints []Point,
+    viewerPosition int,
+    pc *PerspectiveCalculator,
+)
+```
+Renders the navigation route as a 3D corridor extending forward from the viewer with depth-based fading.
 
 ## Data Models
 
@@ -308,6 +423,66 @@ The bounding box is computed by finding min/max lat/lon across all route points:
 *For any* valid message type (KeyMsg, WindowSizeMsg, routeMsg, errMsg), the Update function should handle it without panicking and return a valid model.
 **Validates: Requirements 10.3**
 
+### Property 23: View mode toggle on 'v' key
+*For any* model in any view mode, when a KeyMsg with value "v" is received, the Update function should toggle the viewMode to the opposite state (TopDown ↔ FirstPerson).
+**Validates: Requirements 11.1**
+
+### Property 24: Perspective projection creates vanishing point
+*For any* set of route points rendered in first-person view, points that are farther from the viewer should have screen coordinates closer to the horizon line (vanishing point).
+**Validates: Requirements 11.2**
+
+### Property 25: Horizon line divides viewport
+*For any* first-person view rendering, the output should contain a horizontal line at approximately 40% from the top of the viewport, dividing sky and ground sections.
+**Validates: Requirements 11.3**
+
+### Property 26: Ground grid recedes with perspective
+*For any* first-person view rendering, grid characters below the horizon should increase in density as they approach the horizon line.
+**Validates: Requirements 11.4**
+
+### Property 27: Route corridor extends forward
+*For any* first-person view with viewerPosition at index i, route points with index > i should appear in the rendered output.
+**Validates: Requirements 11.5**
+
+### Property 28: Perspective transformation scales with distance
+*For any* two route points at different distances from the viewer in first-person view, the closer point should have larger screen coordinates and appear lower in the viewport (higher Y value).
+**Validates: Requirements 12.1, 12.2, 12.3**
+
+### Property 29: Curved routes show 3D bending
+*For any* route that curves in world space (changes direction), the first-person view should render the route points in a non-linear pattern on screen, showing the curve in 3D perspective.
+**Validates: Requirements 12.4**
+
+### Property 30: Corridor grid lines converge
+*For any* route corridor rendered in first-person view, grid lines parallel to the route direction should converge toward the horizon line.
+**Validates: Requirements 12.5**
+
+### Property 31: Sky section uses black background
+*For any* first-person view rendering, all cells above the horizon line should be black (space characters or black background).
+**Validates: Requirements 13.1**
+
+### Property 32: Distance-based color fading
+*For any* two rendered elements (grid lines or route segments) at different distances from the viewer, the farther element should use a dimmer cyan color than the closer element.
+**Validates: Requirements 13.2, 13.3**
+
+### Property 33: Horizon line rendered in cyan
+*For any* first-person view rendering, a horizontal line of cyan characters should exist at the horizon Y-coordinate spanning the viewport width.
+**Validates: Requirements 13.4**
+
+### Property 34: HUD shows view mode indicator
+*For any* model in first-person view mode, the View output should contain text indicating the current view mode (e.g., "First Person" or "FPV").
+**Validates: Requirements 13.5**
+
+### Property 35: Up arrow advances viewer position
+*For any* model in first-person view with viewerPosition < len(routePoints)-1, when an up arrow KeyMsg is received, the Update function should increment viewerPosition by 1.
+**Validates: Requirements 14.1**
+
+### Property 36: Down arrow retreats viewer position
+*For any* model in first-person view with viewerPosition > 0, when a down arrow KeyMsg is received, the Update function should decrement viewerPosition by 1.
+**Validates: Requirements 14.2**
+
+### Property 37: Viewer position changes update rendering
+*For any* two models that differ only in viewerPosition, the View output should be different, reflecting the changed perspective.
+**Validates: Requirements 14.5**
+
 ## Error Handling
 
 ### Error Categories
@@ -368,6 +543,13 @@ The application will use Go's standard `testing` package for unit tests. Unit te
    - Test View with empty route data
    - Test View with error state
 
+5. **First-Person View Edge Cases**
+   - Test viewer at start of route (viewerPosition = 0)
+   - Test viewer at end of route (viewerPosition = len(routePoints)-1)
+   - Test navigation boundary conditions (Requirements 14.3, 14.4)
+   - Test perspective with single-point routes
+   - Test perspective with very short routes (< 3 points)
+
 ### Property-Based Testing
 
 The application will use **gopter** (https://github.com/leanovate/gopter) for property-based testing. Gopter is a mature Go property testing library inspired by QuickCheck.
@@ -389,6 +571,20 @@ The application will use **gopter** (https://github.com/leanovate/gopter) for pr
 - Out-of-bounds safety (Property 20)
 - Message handling (Property 22)
 - GeoJSON parsing round-trip (Property 8)
+- View mode toggling (Property 23)
+- Perspective vanishing point (Property 24)
+- Horizon line positioning (Property 25)
+- Ground grid perspective (Property 26)
+- Route corridor forward rendering (Property 27)
+- Distance-based scaling (Property 28)
+- 3D curve rendering (Property 29)
+- Grid line convergence (Property 30)
+- Sky background (Property 31)
+- Color fading with distance (Property 32)
+- Horizon line styling (Property 33)
+- HUD view mode indicator (Property 34)
+- Viewer position navigation (Properties 35, 36)
+- Rendering updates on position change (Property 37)
 
 ### Integration Testing
 
@@ -414,7 +610,12 @@ tronmap/
 - Grid buffer allocation: O(width × height) per frame
 - Route point projection: O(n) where n = number of route points
 - String building: O(width × height) per frame
-- Expected performance: 60+ FPS on modern terminals for typical routes
+- **Top-Down View**: Expected performance: 60+ FPS on modern terminals for typical routes
+- **First-Person View**: 
+  - Perspective calculations: O(n) where n = visible route points ahead of viewer
+  - Grid rendering with perspective: O(width × height)
+  - Expected performance: 30-60 FPS depending on route complexity
+  - Optimization: Only render points within maxVisibleDistance from viewer
 
 ### Memory Usage
 - Grid buffer: ~1KB for 80×24 terminal, ~10KB for 200×50 terminal
@@ -430,21 +631,30 @@ tronmap/
 ## Future Enhancements
 
 1. **Interactive Navigation**
-   - Pan and zoom controls
-   - Route step-by-step navigation
+   - Pan and zoom controls in top-down view
    - Alternative route display
+   - Waypoint addition/removal
 
 2. **Enhanced Visualization**
-   - Turn-by-turn instructions
-   - Distance and time estimates
+   - Turn-by-turn instructions overlay
+   - Distance and time estimates in HUD
    - Street name labels
+   - Speed indicator in first-person view
+   - Animated movement in first-person view
 
 3. **Configuration**
    - Custom color schemes
    - Routing profile selection (walking, cycling)
    - Offline map caching
+   - Adjustable FOV and perspective parameters
 
 4. **Error Recovery**
    - Automatic retry with exponential backoff
    - Fallback to alternative geocoding services
    - Local address history/favorites
+
+5. **First-Person Enhancements**
+   - Smooth camera transitions
+   - Banking/tilting on curves
+   - Obstacles and landmarks rendering
+   - Mini-map overlay in corner
