@@ -1,0 +1,7 @@
+
+# Build output — `go build` regenerates it.
+# Always build with -trimpath: without it the binary embeds absolute module
+# paths from the build machine into DWARF debug info, where no source review
+# will ever see them.
+/tronmap
+*.exe
